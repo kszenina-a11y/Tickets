@@ -32,7 +32,17 @@ async function fetchDays(dates) {
   const days = {};
   let lastCalendarDate = null;
   try {
-    await page.goto(WIDGET_URL, { waitUntil: 'networkidle', timeout: 60000 });
+    // Картинки, шрифты и сторонние счётчики не нужны — не загружаем их
+    await page.route('**/*', route => {
+      const req = route.request();
+      const host = new URL(req.url()).hostname;
+      if (['image', 'font', 'media'].includes(req.resourceType()) || !/(^|\.)afisha\.ru$/.test(host)) return route.abort();
+      return route.continue();
+    });
+    const firstSchedule = page.waitForResponse(r => r.url().includes('/schedule'), { timeout: 45000 });
+    await page.goto(WIDGET_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await firstSchedule;
+    await page.waitForSelector('button[data-value]', { timeout: 30000 });
     const buttons = await page.$$eval('button[data-value]', bs => bs.map(b => ({ date: b.dataset.value, disabled: b.disabled })));
     lastCalendarDate = buttons.map(b => b.date).sort().pop() || null;
     const targets = dates || buttons.filter(b => !b.disabled).map(b => b.date);
