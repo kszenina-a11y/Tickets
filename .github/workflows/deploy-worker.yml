@@ -1,0 +1,63 @@
+name: Загрузить бота в Cloudflare
+
+# Загружает cloudflare/worker.js в Cloudflare, прописывает ему секреты и подключает бота.
+# Запуск: вручную (Run workflow) и автоматически при изменении папки cloudflare/.
+# Нужные секреты репозитория:
+#   CLOUDFLARE_API_TOKEN — ключ Cloudflare (шаблон «Edit Cloudflare Workers»)
+#   WORKER_GH_TOKEN      — ключ GitHub с правом Actions: Read and write на Tickets
+#   BOTTG (или TG_TOKEN), TG_CHAT_ID — уже есть
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['cloudflare/**']
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Проверка секретов
+        env:
+          TG: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
+          CHAT: ${{ secrets.TG_CHAT_ID }}
+          GH: ${{ secrets.WORKER_GH_TOKEN }}
+        run: |
+          ok=1
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "❌ Нет секрета CLOUDFLARE_API_TOKEN"; ok=0; }
+          [ -n "$GH" ] || { echo "❌ Нет секрета WORKER_GH_TOKEN"; ok=0; }
+          [ -n "$TG" ] || { echo "❌ Нет секрета BOTTG / TG_TOKEN"; ok=0; }
+          [ -n "$CHAT" ] || { echo "❌ Нет секрета TG_CHAT_ID"; ok=0; }
+          [ $ok = 1 ] && echo "✅ Все секреты на месте" || exit 1
+      - name: Загрузить код в Cloudflare
+        id: deploy
+        working-directory: cloudflare
+        run: |
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Адрес Worker'а: $url"
+      - name: Передать секреты Worker'у
+        working-directory: cloudflare
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GH_TOKEN: ${{ secrets.WORKER_GH_TOKEN }}
+        run: |
+          node -e 'require("fs").writeFileSync("secrets.json", JSON.stringify({TG_TOKEN: process.env.TG_TOKEN, TG_CHAT_ID: process.env.TG_CHAT_ID, GH_TOKEN: process.env.GH_TOKEN}))'
+          npx --yes wrangler@4 secret bulk secrets.json
+          rm -f secrets.json
+      - name: Подключить бота
+        run: |
+          url="${{ steps.deploy.outputs.url }}"
+          [ -n "$url" ] || { echo "Не удалось узнать адрес Worker'а"; exit 1; }
+          sleep 5
+          curl -sS "$url/setup" | tee setup.txt
+          grep -q '❌' setup.txt && exit 1 || true
