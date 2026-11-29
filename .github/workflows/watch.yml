@@ -1,0 +1,53 @@
+name: Билеты на каток «Лужники»
+
+on:
+  schedule:
+    # Время в UTC: 07:17 и 16:17 UTC = 10:17 и 19:17 по Москве.
+    # GitHub может запускать с задержкой до получаса.
+    - cron: '17 7,16 * * *'
+  workflow_dispatch:
+    inputs:
+      test_date:
+        description: 'Тест: дата, на которую билеты уже есть (ГГГГ-ММ-ДД). Пусто = обычная проверка'
+        required: false
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Установка
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Прошлое состояние
+        if: ${{ !inputs.test_date }}
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - name: Проверка
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          DATES: ${{ inputs.test_date || '2027-01-01' }}
+          TIME_FROM: '15:00'
+          TIME_TO: '20:00'
+          MIN_SEATS: '3'
+          INTERVAL_MIN: '0'
+        run: node watcher.js
+      - name: Сохранить состояние
+        if: ${{ !inputs.test_date }}
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}

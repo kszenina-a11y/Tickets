@@ -1,0 +1,3 @@
+{ "name": "luzhniki-ticket-watcher", "version": "1.0.0", "private": true,
+  "scripts": { "start": "node watcher.js", "check": "INTERVAL_MIN=0 node watcher.js" },
+  "dependencies": { "playwright": "^1.48.0" } }
