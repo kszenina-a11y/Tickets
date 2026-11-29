@@ -24,10 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - name: Установка
-        run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+        run: npm ci --no-audit --no-fund
       - name: Прошлое состояние
         if: ${{ !inputs.test_date }}
         uses: actions/cache/restore@v4
@@ -44,6 +43,7 @@ jobs:
           TIME_TO: '20:00'
           MIN_SEATS: '3'
           INTERVAL_MIN: '0'
+          CHROME_PATH: /usr/bin/google-chrome   # готовый Chrome на машинах GitHub
         run: node watcher.js
       - name: Сохранить состояние
         if: ${{ !inputs.test_date }}

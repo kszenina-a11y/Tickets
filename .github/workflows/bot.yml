@@ -24,19 +24,19 @@ jobs:
       TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       SEND_MENU: ${{ inputs.menu }}
+      CHROME_PATH: /usr/bin/google-chrome   # готовый Chrome на машинах GitHub — не нужно скачивать браузер
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - name: Забрать сообщения
         id: poll
         run: node bot.js poll
-      - name: Установка браузера
+      - name: Установка
         if: steps.poll.outputs.has_jobs == 'true'
-        run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+        run: npm ci --no-audit --no-fund
       - name: Проверить и ответить
         if: steps.poll.outputs.has_jobs == 'true'
         run: node bot.js run

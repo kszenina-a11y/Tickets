@@ -11,7 +11,10 @@ const WIDGET_URL = 'https://www.afisha.ru/w/places/55725807/e6fbf30e-3a0f-46df-8
 //   closed — дата есть в календаре, но неактивна: билетов нет или продажа не открыта
 //   absent — даты ещё нет в календаре
 async function fetchDays(dates) {
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const fs = require('fs');
+  const chrome = process.env.CHROME_PATH;
+  // Готовый Chrome, если он есть (на машинах GitHub), иначе браузер Playwright
+  const browser = await chromium.launch(chrome && fs.existsSync(chrome) ? { executablePath: chrome } : {});
   const page = await browser.newPage();
   const loaded = {};
   page.on('response', async r => {
