@@ -16,11 +16,11 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
         run: |
           node -e '
-            const t = process.env.TG_TOKEN;
+            const raw = process.env.TG_TOKEN || ""; const t = (raw.match(/\d{6,}:[A-Za-z0-9_-]{30,}/) || [raw.trim()])[0];
             if (!t) { console.log("Секрет TG_TOKEN не задан"); process.exit(1); }
             (async () => {
               const me = await (await fetch(`https://api.telegram.org/bot${t}/getMe`)).json();
-              if (!me.ok) { console.log("Токен не подошёл:", me.description, "— проверьте секрет TG_TOKEN"); process.exit(1); }
+              if (!me.ok) { console.log("Токен не подошёл:", me.description, "| длина секрета:", raw.length, "| похож на токен:", /\d{6,}:[A-Za-z0-9_-]{30,}/.test(raw), "— вставьте в секрет свежий токен от BotFather"); process.exit(1); }
               console.log("Бот найден: @" + me.result.username);
               const u = await (await fetch(`https://api.telegram.org/bot${t}/getUpdates`)).json();
               const chats = [...new Set((u.result || []).map(x => (x.message || x.my_chat_member || {}).chat?.id).filter(Boolean))];

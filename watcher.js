@@ -17,6 +17,9 @@ const fs = require('fs');
 
 const WIDGET_URL = 'https://www.afisha.ru/w/places/55725807/e6fbf30e-3a0f-46df-87e6-c88bccee27d0/https%3A%2F%2Fwww.luzhniki.ru%2Fobjects%2Fmultimedijnyj-katok-v-luzhnikah%2F?embedType=redirect';
 const env = process.env;
+// Токен мог быть вставлен с пробелами, словом bot или целым адресом — берём только сам токен.
+if (env.TG_TOKEN) env.TG_TOKEN = (env.TG_TOKEN.match(/\d{6,}:[A-Za-z0-9_-]{30,}/) || [env.TG_TOKEN.trim()])[0];
+if (env.TG_CHAT_ID) env.TG_CHAT_ID = env.TG_CHAT_ID.trim();
 const DATES = (env.DATES || '').split(',').map(s => s.trim()).filter(Boolean);
 const TIME_FROM = env.TIME_FROM || '00:00';
 const TIME_TO = env.TIME_TO || '23:59';
