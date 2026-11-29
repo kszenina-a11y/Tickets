@@ -1,0 +1,34 @@
+name: Узнать chat id
+
+# Запуск вручную: Actions → «Узнать chat id» → Run workflow.
+# Нужен только секрет TG_TOKEN. Перед запуском напишите своему боту любое сообщение.
+# Бот пришлёт chat id вам в Telegram; в логах он не печатается.
+on:
+  workflow_dispatch:
+
+jobs:
+  chat-id:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Найти чат и прислать chat id
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+        run: |
+          node -e '
+            const t = process.env.TG_TOKEN;
+            if (!t) { console.log("Секрет TG_TOKEN не задан"); process.exit(1); }
+            (async () => {
+              const me = await (await fetch(`https://api.telegram.org/bot${t}/getMe`)).json();
+              if (!me.ok) { console.log("Токен не подошёл:", me.description, "— проверьте секрет TG_TOKEN"); process.exit(1); }
+              console.log("Бот найден: @" + me.result.username);
+              const u = await (await fetch(`https://api.telegram.org/bot${t}/getUpdates`)).json();
+              const chats = [...new Set((u.result || []).map(x => (x.message || x.my_chat_member || {}).chat?.id).filter(Boolean))];
+              if (!chats.length) { console.log("Сообщений боту не найдено. Напишите боту «привет» и запустите ещё раз."); process.exit(1); }
+              for (const id of chats) {
+                await fetch(`https://api.telegram.org/bot${t}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ chat_id: id, text: `Ваш chat id: ${id}\nДобавьте его в GitHub как секрет TG_CHAT_ID.` }) });
+              }
+              console.log("Готово: бот прислал chat id в Telegram");
+            })();
+          '
