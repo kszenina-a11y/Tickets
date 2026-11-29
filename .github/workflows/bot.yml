@@ -1,0 +1,36 @@
+name: Бот — ответы на сообщения
+
+# Каждые 5 минут забирает новые сообщения боту («проверь билеты», «проверь 31 декабря»…)
+# и отвечает на них. Браузер запускается, только если есть что проверять.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Забрать сообщения
+        id: poll
+        run: node bot.js poll
+      - name: Установка браузера
+        if: steps.poll.outputs.has_jobs == 'true'
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Проверить и ответить
+        if: steps.poll.outputs.has_jobs == 'true'
+        run: node bot.js run
