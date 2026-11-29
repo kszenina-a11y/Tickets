@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      menu:
+        description: 'Прислать в Telegram справку и кнопки'
+        type: boolean
+        default: false
 
 concurrency:
   group: bot
@@ -18,6 +23,7 @@ jobs:
     env:
       TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+      SEND_MENU: ${{ inputs.menu }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

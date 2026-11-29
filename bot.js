@@ -12,7 +12,6 @@ const WATCH = { date: process.env.WATCH_DATE || '2027-01-01', from: process.env.
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-const KEYBOARD = { reply_markup: { keyboard: [[{ text: 'Проверь билеты' }], [{ text: 'Проверь завтра' }, { text: 'Помощь' }]], resize_keyboard: true } };
 
 const pad = n => String(n).padStart(2, '0');
 const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
@@ -38,6 +37,9 @@ function humanDate(date) {
 // Разбор текста сообщения → { kind: 'watch' | 'date' | 'help' | 'unknown', date? }
 function parse(text) {
   const s = (text || '').toLowerCase().replace(/ё/g, 'е').replace(/@\w+/g, '').trim();
+  const norm = t => t.toLowerCase().replace(/ё/g, 'е').trim();
+  if (s === norm(BTN.watch)) return { kind: 'watch' };
+  if (s === norm(BTN.ask)) return { kind: 'askdate' };
   if (!s || /^\/?(start|help|помощь|помоги|команды|привет|здравствуй|хай|hi|hello)(?![а-яa-z])/.test(s)) return { kind: 'help' };
   let m;
   if ((m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))) return validDate(+m[1], +m[2], +m[3]) ? { kind: 'date', date: iso(+m[1], +m[2], +m[3]) } : { kind: 'unknown' };
@@ -62,17 +64,31 @@ function parse(text) {
   return { kind: 'unknown' };
 }
 
+// Кнопки под полем ввода
+const shortDate = date => { const [y, m, d] = date.split('-').map(Number); return `${d}.${pad(m)}.${y}`; };
+const BTN = {
+  watch: `Проверь билеты на ${shortDate(WATCH.date)}`,
+  today: 'Проверь на сегодня',
+  tomorrow: 'Проверь на завтра',
+  ask: 'Проверь на конкретную дату',
+};
+const KEYBOARD = { reply_markup: { keyboard: [[{ text: BTN.watch }], [{ text: BTN.today }, { text: BTN.tomorrow }], [{ text: BTN.ask }]], resize_keyboard: true, is_persistent: true } };
+
 const HELP = `Я слежу за билетами на каток «Лужники».
 
 Что я умею:
-• «Проверь билеты» — проверю ваш сеанс: ${humanDate(WATCH.date)}, начало ${WATCH.from}–${WATCH.to}, нужно от ${WATCH.seats} мест.
-• «Проверь 31 декабря», «проверь 31.12», «проверь завтра» — покажу все сеансы на эту дату.
+• «${BTN.watch}» — проверю ваш сеанс: начало ${WATCH.from}–${WATCH.to}, нужно от ${WATCH.seats} мест.
+• «${BTN.today}» / «${BTN.tomorrow}» — покажу все сеансы на этот день.
+• «${BTN.ask}» — спрошу дату. Можно и сразу написать её: «31.12», «5 января», «2026-12-31».
+
+Кнопки — под полем ввода. Если они скрыты, нажмите значок клавиатуры справа от поля.
 
 Отвечаю не мгновенно, а в течение 5–15 минут: сообщения я забираю по расписанию.
 Push-уведомление придёт само, когда на ваш сеанс появятся места.`;
 
 async function poll() {
   if (!hasToken || !CHAT_ID) { console.log('Нужны секреты TG_TOKEN (или BOTTG) и TG_CHAT_ID'); process.exit(1); }
+  if (process.env.SEND_MENU === 'true') await send(HELP, KEYBOARD); // ручной запуск «прислать меню»
   const u = await api('getUpdates', { timeout: 0, allowed_updates: ['message'] });
   if (!u.ok) { console.log('Telegram ошибка:', u.description); process.exit(1); }
   const updates = u.result || [];
@@ -84,10 +100,11 @@ async function poll() {
     const cmd = parse(msg.text);
     console.log('Сообщение:', JSON.stringify(msg.text), '→', JSON.stringify(cmd));
     if (cmd.kind === 'help') await send(HELP, KEYBOARD);
-    else if (cmd.kind === 'unknown') await send('Не понял 🙈 Напишите «проверь билеты» или «проверь 31 декабря». «Помощь» — список команд.', KEYBOARD);
+    else if (cmd.kind === 'askdate') await send('На какую дату проверить? Напишите, например: 31.12, 5 января или 2027-01-03.', KEYBOARD);
+    else if (cmd.kind === 'unknown') await send('Не понял 🙈 Нажмите кнопку внизу или напишите дату, например 31.12. «Помощь» — список команд.', KEYBOARD);
     else {
       const what = cmd.kind === 'watch' ? `ваш сеанс ${humanDate(WATCH.date)}` : humanDate(cmd.date);
-      await send(`🔎 Проверяю ${what}, это займёт около минуты…`);
+      await send(`🔎 Проверяю ${what}, это займёт около минуты…`, KEYBOARD);
       jobs.push(cmd);
     }
   }
