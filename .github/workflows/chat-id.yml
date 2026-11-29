@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Найти чат и прислать chat id
         env:
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
         run: |
           node -e '
             const t = process.env.TG_TOKEN;

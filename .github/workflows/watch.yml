@@ -37,7 +37,7 @@ jobs:
           restore-keys: state-
       - name: Проверка
         env:
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           DATES: ${{ inputs.test_date || '2027-01-01' }}
           TIME_FROM: '15:00'
