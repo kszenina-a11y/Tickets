@@ -104,6 +104,8 @@ async function poll() {
     else if (cmd.kind === 'unknown') await send('Не понял 🙈 Нажмите кнопку внизу или напишите дату, например 31.12. «Помощь» — список команд.', KEYBOARD);
     else {
       const what = cmd.kind === 'watch' ? `ваш сеанс ${humanDate(WATCH.date)}` : humanDate(cmd.date);
+      const key = cmd.kind === 'watch' ? 'watch' : cmd.date;
+      if (jobs.some(j => (j.kind === 'watch' ? 'watch' : j.date) === key)) continue; // одинаковые запросы проверяем один раз
       await send(`🔎 Проверяю ${what}, это займёт около минуты…`, KEYBOARD);
       jobs.push(cmd);
     }
