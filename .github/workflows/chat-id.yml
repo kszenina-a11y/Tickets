@@ -22,8 +22,13 @@ jobs:
               const me = await (await fetch(`https://api.telegram.org/bot${t}/getMe`)).json();
               if (!me.ok) { console.log("Токен не подошёл:", me.description, "| длина секрета:", raw.length, "| похож на токен:", /\d{6,}:[A-Za-z0-9_-]{30,}/.test(raw), "— вставьте в секрет свежий токен от BotFather"); process.exit(1); }
               console.log("Бот найден: @" + me.result.username);
-              const u = await (await fetch(`https://api.telegram.org/bot${t}/getUpdates`)).json();
-              const chats = [...new Set((u.result || []).map(x => (x.message || x.my_chat_member || {}).chat?.id).filter(Boolean))];
+              const api = (m, q = "") => fetch(`https://api.telegram.org/bot${t}/${m}${q}`).then(r => r.json());
+              const wh = await api("getWebhookInfo");
+              if (wh.result?.url) { console.log("У бота был включён вебхук — выключаю"); await api("deleteWebhook"); }
+              let u = await api("getUpdates");
+              if (!u.ok) { console.log("Telegram ответил ошибкой:", u.error_code, u.description); if (u.error_code === 409) { await api("deleteWebhook"); u = await api("getUpdates"); } }
+              console.log("Получено обновлений:", (u.result || []).length);
+              const chats = [...new Set((u.result || []).map(x => (x.message || x.edited_message || x.my_chat_member || {}).chat?.id).filter(Boolean))];
               if (!chats.length) { console.log("Сообщений боту не найдено. Напишите боту «привет» и запустите ещё раз."); process.exit(1); }
               for (const id of chats) {
                 await fetch(`https://api.telegram.org/bot${t}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" },
