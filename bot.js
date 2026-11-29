@@ -1,7 +1,9 @@
 // Telegram-бот по запросу: «проверь билеты», «проверь 31 декабря» и т.п.
-// Запускается по расписанию в GitHub Actions в два шага:
+// Обычно сообщения принимает Cloudflare Worker (cloudflare/worker.js): он сразу отвечает «Принял»
+// и запускает bot.yml с запросами в JOBS, а здесь выполняется только `node bot.js run`.
+// Запасной режим без Worker'а (если webhook бота не подключён):
 //   node bot.js poll — забирает новые сообщения, отвечает на простые, проверки складывает в jobs.json
-//   node bot.js run  — открывает виджет Афиши и отвечает на проверки из jobs.json
+//   node bot.js run  — открывает виджет Афиши и отвечает на проверки
 // Отвечает только владельцу (TG_CHAT_ID); сообщения от других людей игнорируются.
 const fs = require('fs');
 const { api, send, CHAT_ID, hasToken } = require('./telegram');
@@ -81,14 +83,13 @@ const HELP = `Я слежу за билетами на каток «Лужник
 • «${BTN.today}» / «${BTN.tomorrow}» — покажу все сеансы на этот день.
 • «${BTN.ask}» — спрошу дату. Можно и сразу написать её: «31.12», «5 января», «2026-12-31».
 
-Кнопки — под полем ввода. Если они скрыты, нажмите значок клавиатуры справа от поля.
+На каждый запрос сразу отвечу «Принял», а результат пришлю примерно через минуту.
+Push-уведомление придёт само, когда на ваш сеанс появятся места.
 
-Отвечаю не мгновенно, а в течение 5–15 минут: сообщения я забираю по расписанию.
-Push-уведомление придёт само, когда на ваш сеанс появятся места.`;
+Кнопки — под полем ввода. Если они скрыты, нажмите значок клавиатуры справа от поля.`;
 
 async function poll() {
   if (!hasToken || !CHAT_ID) { console.log('Нужны секреты TG_TOKEN (или BOTTG) и TG_CHAT_ID'); process.exit(1); }
-  if (process.env.SEND_MENU === 'true') await send(HELP, KEYBOARD); // ручной запуск «прислать меню»
   const u = await api('getUpdates', { timeout: 0, allowed_updates: ['message'] });
   if (!u.ok) { console.log('Telegram ошибка:', u.description); process.exit(1); }
   const updates = u.result || [];
@@ -126,9 +127,21 @@ function dayNote(day, lastCalendarDate) {
   return null;
 }
 
+// Проверки приходят из Cloudflare Worker (переменная JOBS) или из jobs.json (режим poll).
+function loadJobs() {
+  let raw = process.env.JOBS;
+  if (!raw && fs.existsSync(JOBS_FILE)) raw = fs.readFileSync(JOBS_FILE, 'utf8');
+  let list = [];
+  try { list = JSON.parse(raw || '[]'); } catch { console.log('Не удалось разобрать JOBS'); }
+  // Пропускаем только известные виды запросов
+  return (Array.isArray(list) ? list : []).filter(j =>
+    j && (j.kind === 'watch' || (j.kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(j.date)))).slice(0, 5);
+}
+
 async function run() {
-  const jobs = fs.existsSync(JOBS_FILE) ? JSON.parse(fs.readFileSync(JOBS_FILE, 'utf8')) : [];
-  if (!jobs.length) return;
+  if (process.env.SEND_MENU === 'true') await send(HELP, KEYBOARD);
+  const jobs = loadJobs();
+  if (!jobs.length) { console.log('Проверок нет'); return; }
   const { fetchDays, WIDGET_URL } = require('./afisha');
   const dates = [...new Set(jobs.map(j => j.kind === 'watch' ? WATCH.date : j.date))];
   let result;

@@ -9,7 +9,8 @@
 | Что | Где | Когда |
 |---|---|---|
 | Push-уведомление, когда на 1 января 2027 (начало 15:00–20:00) появится от 3 мест | `.github/workflows/watch.yml` | 2 раза в день, ≈10:17 и 19:17 МСК |
-| Ответы на сообщения боту | `.github/workflows/bot.yml` | каждые 5 минут (ответ приходит через 5–15 мин) |
+| Мгновенный приём сообщений боту: сразу отвечает «Принял» и запускает проверку | `cloudflare/worker.js` (Cloudflare Worker) | сразу |
+| Проверка по запросу и ответ с результатом | `.github/workflows/bot.yml` | запускается Worker'ом, ответ примерно через минуту |
 
 ## Команды боту
 Кнопки под полем ввода:
@@ -19,6 +20,11 @@
 - **Помощь** — список команд
 
 Бот отвечает только владельцу (секрет `TG_CHAT_ID`), остальные сообщения игнорирует.
+
+## Cloudflare Worker
+Код — `cloudflare/worker.js`. Секреты Worker'а (Settings → Variables and Secrets): `TG_TOKEN`, `TG_CHAT_ID`
+и `GH_TOKEN` — fine-grained ключ GitHub только на репозиторий Tickets с правом Actions: Read and write.
+После сохранения секретов откройте `https://<адрес-worker'а>/setup` — бот подключится к Worker'у.
 
 ## Секреты репозитория (Settings → Secrets and variables → Actions)
 - `TG_TOKEN` или `BOTTG` — токен бота от @BotFather
@@ -39,5 +45,5 @@
 npm install && npx playwright install chromium
 export TG_TOKEN=... TG_CHAT_ID=...
 ./watch-jan1.sh             # проверка каждые 5 минут
-node bot.js poll && node bot.js run   # один цикл ответов боту
+node bot.js poll && node bot.js run   # один цикл ответов боту (только если Worker не подключён)
 ```

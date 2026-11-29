@@ -1,20 +1,19 @@
 name: Бот — ответы на сообщения
 
-# Каждые 5 минут забирает новые сообщения боту («проверь билеты», «проверь 31 декабря»…)
-# и отвечает на них. Браузер запускается, только если есть что проверять.
+# Запускается Cloudflare Worker'ом (cloudflare/worker.js) сразу после сообщения боту:
+# во входе jobs приходит, что проверить. Результат бот присылает в Telegram.
+# Вручную: Run workflow → «Прислать справку и кнопки».
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
+      jobs:
+        description: 'Что проверить (заполняет Worker), JSON'
+        required: false
+        default: ''
       menu:
         description: 'Прислать в Telegram справку и кнопки'
         type: boolean
         default: false
-
-concurrency:
-  group: bot
-  cancel-in-progress: false
 
 jobs:
   reply:
@@ -24,6 +23,7 @@ jobs:
       TG_TOKEN: ${{ secrets.TG_TOKEN || secrets.BOTTG }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
       SEND_MENU: ${{ inputs.menu }}
+      JOBS: ${{ inputs.jobs }}
       CHROME_PATH: /usr/bin/google-chrome   # готовый Chrome на машинах GitHub — не нужно скачивать браузер
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +31,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - name: Забрать сообщения
-        id: poll
-        run: node bot.js poll
       - name: Установка
-        if: steps.poll.outputs.has_jobs == 'true'
         run: npm ci --no-audit --no-fund
       - name: Проверить и ответить
-        if: steps.poll.outputs.has_jobs == 'true'
         run: node bot.js run
